@@ -1,0 +1,13 @@
+{
+  "@metadata": {
+    "authors": [
+      "Naresh Kumar Babu"
+    ]
+  },
+  "wikichecker": "WikiChecker",
+  "wikichecker-desc": "Provides API action checks to verify write capabilities on the wiki instance",
+  "apihelp-wikichecker-summary": "Performs write verification tests (page creation, file uploads, thumbnail generation).",
+  "apihelp-wikichecker-param-checkaction": "The write check action to perform.",
+  "apihelp-wikichecker-example-createpage": "Perform page creation, verification, and deletion check",
+  "apihelp-wikichecker-example-createfile": "Perform file upload, thumbnail generation, and deletion check"
+}
