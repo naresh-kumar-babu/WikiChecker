@@ -4,10 +4,12 @@ namespace MediaWiki\Extension\WikiChecker;
 
 use ApiBase;
 use Exception;
+use MailAddress;
 use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use Title;
+use UserMailer;
 use WikitextContent;
 
 class ApiWikiChecker extends ApiBase {
@@ -25,6 +27,8 @@ class ApiWikiChecker extends ApiBase {
 				$result = $this->checkCreatePage( $user );
 			} elseif ( $action === 'createfile' ) {
 				$result = $this->checkCreateFile( $user );
+			} elseif ( $action === 'sendemail' ) {
+				$result = $this->checkSendEmail( $user );
 			} else {
 				$this->dieWithError( [ 'apierror-unrecognizedvalue', 'checkaction', $action ] );
 				return;
@@ -172,12 +176,46 @@ class ApiWikiChecker extends ApiBase {
 	}
 
 	/**
+	 * Send a test email to the current logged-in user.
+	 *
+	 * @param \User $user
+	 * @return array
+	 * @throws Exception
+	 */
+	private function checkSendEmail( $user ) {
+		$userEmail = $user->getEmail();
+		if ( !$userEmail || trim( $userEmail ) === '' ) {
+			throw new Exception( "Current user does not have an email address configured." );
+		}
+
+		$to = MailAddress::newFromUser( $user );
+		$mainConfig = MediaWikiServices::getInstance()->getMainConfig();
+		$from = new MailAddress(
+			$mainConfig->get( 'PasswordSender' ),
+			$mainConfig->get( 'Sitename' )
+		);
+
+		$subject = "WikiChecker Email Test";
+		$body = "This is a test email sent by the WikiChecker extension to verify email functionality.";
+
+		$status = UserMailer::send( $to, $from, $subject, $body );
+		if ( !$status->isGood() ) {
+			throw new Exception( "Failed to send email: " . $status->getWikiText() );
+		}
+
+		return [
+			'recipient' => $userEmail,
+			'message' => 'Test email sent successfully.'
+		];
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function getAllowedParams() {
 		return [
 			'checkaction' => [
-				ApiBase::PARAM_TYPE => [ 'createpage', 'createfile' ],
+				ApiBase::PARAM_TYPE => [ 'createpage', 'createfile', 'sendemail' ],
 				ApiBase::PARAM_REQUIRED => true,
 			],
 		];
@@ -190,6 +228,7 @@ class ApiWikiChecker extends ApiBase {
 		return [
 			'action=wikichecker&checkaction=createpage' => 'apihelp-wikichecker-example-createpage',
 			'action=wikichecker&checkaction=createfile' => 'apihelp-wikichecker-example-createfile',
+			'action=wikichecker&checkaction=sendemail' => 'apihelp-wikichecker-example-sendemail',
 		];
 	}
 

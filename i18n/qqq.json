@@ -9,5 +9,6 @@
   "apihelp-wikichecker-summary": "{{doc-apihelp-summary|wikichecker}}",
   "apihelp-wikichecker-param-checkaction": "{{doc-apihelp-param|wikichecker|checkaction}}",
   "apihelp-wikichecker-example-createpage": "{{doc-apihelp-example|wikichecker|createpage}}",
-  "apihelp-wikichecker-example-createfile": "{{doc-apihelp-example|wikichecker|createfile}}"
+  "apihelp-wikichecker-example-createfile": "{{doc-apihelp-example|wikichecker|createfile}}",
+  "apihelp-wikichecker-example-sendemail": "{{doc-apihelp-example|wikichecker|sendemail}}"
 }

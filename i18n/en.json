@@ -6,8 +6,9 @@
   },
   "wikichecker": "WikiChecker",
   "wikichecker-desc": "Provides API action checks to verify write capabilities on the wiki instance",
-  "apihelp-wikichecker-summary": "Performs write verification tests (page creation, file uploads, thumbnail generation).",
+  "apihelp-wikichecker-summary": "Performs write verification tests (page creation, file uploads, thumbnail generation, email delivery).",
   "apihelp-wikichecker-param-checkaction": "The write check action to perform.",
   "apihelp-wikichecker-example-createpage": "Perform page creation, verification, and deletion check",
-  "apihelp-wikichecker-example-createfile": "Perform file upload, thumbnail generation, and deletion check"
+  "apihelp-wikichecker-example-createfile": "Perform file upload, thumbnail generation, and deletion check",
+  "apihelp-wikichecker-example-sendemail": "Perform email delivery test to current user"
 }
