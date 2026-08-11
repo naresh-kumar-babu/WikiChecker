@@ -22,5 +22,13 @@
       "i18n"
     ]
   },
+  "AvailableRights": [
+    "wikichecker-run"
+  ],
+  "GroupPermissions": {
+    "sysop": {
+      "wikichecker-run": true
+    }
+  },
   "manifest_version": 1
 }

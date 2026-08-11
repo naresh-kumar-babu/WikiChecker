@@ -9,15 +9,20 @@ use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use Title;
+use UploadBase;
 use UserMailer;
 use WikitextContent;
 
 class ApiWikiChecker extends ApiBase {
 
+	private const MAX_NAME_ATTEMPTS = 20;
+
 	/**
 	 * @inheritDoc
 	 */
 	public function execute() {
+		$this->checkUserRightsAny( 'wikichecker-run' );
+
 		$params = $this->extractRequestParams();
 		$action = $params['checkaction'];
 		$user = $this->getUser();
@@ -42,7 +47,7 @@ class ApiWikiChecker extends ApiBase {
 		} catch ( Exception $e ) {
 			$this->getResult()->addValue( null, $this->getModuleName(), [
 				'status' => 'failure',
-				'error' => $e->getMessage()
+				'error' => 'An internal error occurred.'
 			] );
 		}
 	}
@@ -55,40 +60,50 @@ class ApiWikiChecker extends ApiBase {
 	 * @throws Exception
 	 */
 	private function checkCreatePage( $user ) {
-		$num = rand( 100, 999 );
-		$titleText = "Canasta-Wiki-Check-Temp-Page-{$num}";
-		$title = Title::newFromText( $titleText );
-		if ( !$title ) {
-			throw new Exception( "Invalid page title generated: {$titleText}" );
-		}
-
-		while ( $title->exists() ) {
+		$title = null;
+		$titleText = null;
+		for ( $i = 0; $i < self::MAX_NAME_ATTEMPTS; $i++ ) {
 			$num = rand( 100, 999 );
-			$titleText = "Canasta-Wiki-Check-Temp-Page-{$num}";
+			$titleText = "Wiki-Check-Temp-Page-{$num}";
 			$title = Title::newFromText( $titleText );
+			if ( $title && !$title->exists() ) {
+				break;
+			}
+			$title = null;
+		}
+		if ( $title === null ) {
+			throw new Exception( "Could not find an unused page title after " . self::MAX_NAME_ATTEMPTS . " attempts." );
 		}
 
-		$pageFactory = MediaWikiServices::getInstance()->getWikiPageFactory();
-		$page = $pageFactory->newFromTitle( $title );
-		$content = new WikitextContent( "This is a temporary page created by the WikiChecker extension." );
+		$services = MediaWikiServices::getInstance();
+		$page = $services->getWikiPageFactory()->newFromTitle( $title );
+		$created = false;
 
-		$updater = $page->newPageUpdater( $user );
-		$updater->setContent( SlotRecord::MAIN, $content );
-		$updater->saveRevision(
-			CommentStoreComment::newUnsavedComment( "WikiChecker write test" )
-		);
+		try {
+			$content = new WikitextContent( "This is a temporary page created by the WikiChecker extension." );
+			$updater = $page->newPageUpdater( $user );
+			$updater->setFlags( EDIT_SUPPRESS_RC | EDIT_FORCE_BOT );
+			$updater->setContent( SlotRecord::MAIN, $content );
+			$updater->saveRevision(
+				CommentStoreComment::newUnsavedComment( "WikiChecker write test" )
+			);
 
-		if ( !$updater->wasSuccessful() ) {
-			throw new Exception( "Failed to save page: " . $updater->getStatus()->getWikiText() );
-		}
+			if ( !$updater->wasSuccessful() ) {
+				throw new Exception( 'Failed to save page.' );
+			}
+			if ( !$title->exists() ) {
+				throw new Exception( "Page was saved but does not exist." );
+			}
+			$created = true;
 
-		if ( !$title->exists() ) {
-			throw new Exception( "Page was saved but does not exist." );
-		}
-
-		$deleteStatus = $page->doDeleteArticleReal( "WikiChecker write test cleanup", $user );
-		if ( !$deleteStatus->isOK() ) {
-			throw new Exception( "Failed to delete page: " . $deleteStatus->getWikiText() );
+		} finally {
+			if ( $created ) {
+				$deletePage = $services->getDeletePageFactory()->newDeletePage( $page, $user );
+				$deleteStatus = $deletePage->deleteIfAllowed( "WikiChecker write test cleanup" );
+				if ( !$deleteStatus->isGood() ) {
+					throw new Exception( 'Failed to delete page.' );
+				}
+			}
 		}
 
 		return [
@@ -111,28 +126,46 @@ class ApiWikiChecker extends ApiBase {
 			throw new Exception( "Failed to write temporary upload file." );
 		}
 
-		try {
-			$num = rand( 100, 999 );
-			$filename = "Canasta-Wiki-Check-Temp-File-{$num}.gif";
-			$title = Title::makeTitleSafe( NS_FILE, $filename );
+		$title = null;
+		$filename = null;
+		$uploadedFile = null;
 
-			$repoGroup = MediaWikiServices::getInstance()->getRepoGroup();
-			while ( true ) {
-				$file = $repoGroup->findFile( $title, [ 'latest' => true ] );
-				if ( !$file || !$file->exists() ) {
+		try {
+			$services = MediaWikiServices::getInstance();
+			$repoGroup = $services->getRepoGroup();
+
+			for ( $i = 0; $i < self::MAX_NAME_ATTEMPTS; $i++ ) {
+				$num = rand( 100, 999 );
+				$candidate = "Wiki-Check-Temp-File-{$num}.gif";
+				$candidateTitle = Title::makeTitleSafe( NS_FILE, $candidate );
+				$existing = $repoGroup->findFile( $candidateTitle, [ 'latest' => true ] );
+				if ( !$existing || !$existing->exists() ) {
+					$filename = $candidate;
+					$title = $candidateTitle;
 					break;
 				}
-				$num = rand( 100, 999 );
-				$filename = "Canasta-Wiki-Check-Temp-File-{$num}.gif";
-				$title = Title::makeTitleSafe( NS_FILE, $filename );
+			}
+			if ( $title === null ) {
+				throw new Exception( "Could not find an unused file name after " . self::MAX_NAME_ATTEMPTS . " attempts." );
 			}
 
 			$upload = new UploadFromLocalFile();
 			$upload->initialize( $filename, $tmpPath, filesize( $tmpPath ) );
 
+			$isAllowed = UploadBase::isAllowed( $user );
+			if ( $isAllowed !== true ) {
+				throw new Exception( "User does not have permission to upload files: {$isAllowed}" );
+			}
+
+			$permErrors = $upload->verifyPermissions( $user );
+			if ( $permErrors !== true ) {
+				$msg = is_array( $permErrors ) ? implode( ', ', array_column( $permErrors, 0 ) ) : 'permission denied';
+				throw new Exception( "Upload permission check failed: {$msg}" );
+			}
+
 			$verifyStatus = $upload->verifyUpload();
-			if ( $verifyStatus['status'] !== \UploadBase::OK ) {
-				throw new Exception( "Upload verification failed: " . $upload->getVerificationErrorCode( $verifyStatus['status'] ) );
+			if ( $verifyStatus['status'] !== UploadBase::OK ) {
+				throw new Exception( 'Upload verification failed.' );
 			}
 
 			$uploadStatus = $upload->performUpload(
@@ -142,37 +175,36 @@ class ApiWikiChecker extends ApiBase {
 				$user
 			);
 			if ( !$uploadStatus->isOK() ) {
-				throw new Exception( "Upload failed: " . $uploadStatus->getWikiText() );
+				throw new Exception( 'Upload failed.' );
 			}
 
 			$repoGroup->clearCache( $title );
-			$file = $repoGroup->findFile( $title, [ 'latest' => true ] );
-			if ( !$file || !$file->exists() ) {
+			$uploadedFile = $repoGroup->findFile( $title, [ 'latest' => true ] );
+			if ( !$uploadedFile || !$uploadedFile->exists() ) {
 				throw new Exception( "Uploaded file not found in repository." );
 			}
 
-			$thumb = $file->transform( [ 'width' => 120 ] );
+			$thumb = $uploadedFile->transform( [ 'width' => 120 ] );
 			if ( !$thumb || $thumb->isError() ) {
 				throw new Exception( "Thumbnail generation failed." );
 			}
-
-			$pageFactory = MediaWikiServices::getInstance()->getWikiPageFactory();
-			$filePage = $pageFactory->newFromTitle( $title );
-			$deleteStatus = $filePage->doDeleteArticleReal( "WikiChecker upload test cleanup", $user );
-			if ( !$deleteStatus->isOK() ) {
-				throw new Exception( "Failed to delete uploaded file: " . $deleteStatus->getWikiText() );
-			}
-
-			return [
-				'file' => $filename,
-				'message' => 'File uploaded, thumbnail verified, and deleted successfully.'
-			];
 
 		} finally {
 			if ( file_exists( $tmpPath ) ) {
 				unlink( $tmpPath );
 			}
+			if ( $uploadedFile !== null ) {
+				$deleteStatus = $uploadedFile->deleteFile( "WikiChecker upload test cleanup", $user );
+				if ( !$deleteStatus->isGood() ) {
+					throw new Exception( 'Failed to delete uploaded file.' );
+				}
+			}
 		}
+
+		return [
+			'file' => $filename,
+			'message' => 'File uploaded, thumbnail verified, and deleted successfully.'
+		];
 	}
 
 	/**
