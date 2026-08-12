@@ -8,7 +8,7 @@ use MailAddress;
 use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
-use Title;
+use MediaWiki\Title\Title;
 use UploadBase;
 use UserMailer;
 use WikitextContent;
