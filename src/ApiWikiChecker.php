@@ -82,7 +82,7 @@ class ApiWikiChecker extends ApiBase {
 		try {
 			$content = new WikitextContent( "This is a temporary page created by the WikiChecker extension." );
 			$updater = $page->newPageUpdater( $user );
-			$updater->setFlags( EDIT_SUPPRESS_RC | EDIT_FORCE_BOT );
+			$updater->setFlags( EDIT_FORCE_BOT );
 			$updater->setContent( SlotRecord::MAIN, $content );
 			$updater->saveRevision(
 				CommentStoreComment::newUnsavedComment( "WikiChecker write test" )
