@@ -6,6 +6,7 @@ use ApiBase;
 use Exception;
 use MailAddress;
 use MediaWiki\CommentStore\CommentStoreComment;
+use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
@@ -197,6 +198,19 @@ class ApiWikiChecker extends ApiBase {
 				$deleteStatus = $uploadedFile->deleteFile( "WikiChecker upload test cleanup", $user );
 				if ( !$deleteStatus->isGood() ) {
 					throw new Exception( 'Failed to delete uploaded file.' );
+				}
+
+				DeferredUpdates::doUpdates();
+
+				if ( $title !== null ) {
+					$filePage = MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle( $title );
+					if ( $filePage->exists() ) {
+						$deletePage = MediaWikiServices::getInstance()->getDeletePageFactory()->newDeletePage( $filePage, $user );
+						$pageDeleteStatus = $deletePage->deleteIfAllowed( "WikiChecker upload test cleanup" );
+						if ( !$pageDeleteStatus->isGood() ) {
+							throw new Exception( 'Failed to delete file page.' );
+						}
+					}
 				}
 			}
 		}
