@@ -171,8 +171,8 @@ class ApiWikiChecker extends ApiBase {
 
 			$uploadStatus = $upload->performUpload(
 				"WikiChecker upload test",
-				"WikiChecker upload test",
-				true,
+				false,
+				false,
 				$user
 			);
 			if ( !$uploadStatus->isOK() ) {
@@ -199,19 +199,20 @@ class ApiWikiChecker extends ApiBase {
 				if ( !$deleteStatus->isGood() ) {
 					throw new Exception( 'Failed to delete uploaded file.' );
 				}
+			}
 
-				DeferredUpdates::doUpdates();
-
-				if ( $title !== null ) {
-					$filePage = MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle( $title );
-					if ( $filePage->exists() ) {
-						$deletePage = MediaWikiServices::getInstance()->getDeletePageFactory()->newDeletePage( $filePage, $user );
-						$pageDeleteStatus = $deletePage->deleteIfAllowed( "WikiChecker upload test cleanup" );
-						if ( !$pageDeleteStatus->isGood() ) {
-							throw new Exception( 'Failed to delete file page.' );
+			if ( $filename !== null ) {
+				DeferredUpdates::addCallableUpdate(
+					static function () use ( $filename, $user ) {
+						$title = Title::makeTitle( NS_FILE, $filename );
+						$page = MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle( $title );
+						if ( $page->exists() ) {
+							$deletePage = MediaWikiServices::getInstance()->getDeletePageFactory()->newDeletePage( $page, $user );
+							$deletePage->deleteIfAllowed( "WikiChecker upload test cleanup" );
 						}
-					}
-				}
+					},
+					DeferredUpdates::POSTSEND
+				);
 			}
 		}
 
